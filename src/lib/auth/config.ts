@@ -5,6 +5,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "./credentials";
 import { rateLimit } from "@/lib/security/rate-limit";
+import { ipFromHeaders } from "@/lib/security/client-ip";
 import { logActivity } from "@/lib/audit";
 
 // Sesión JWT (cookie HttpOnly): el usuario se persiste en `User` al iniciar sesión.
@@ -18,15 +19,15 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = z.object({ username: z.string().trim().toLowerCase().min(1).max(60), password: z.string().min(1).max(200) }).safeParse(raw);
         if (!parsed.success) return null;
         const { username, password } = parsed.data;
-        const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "?";
+        const ip = ipFromHeaders(request.headers); // X-Real-IP de Railway: el primer valor de X-Forwarded-For lo elige el cliente
         try {
-          rateLimit(`login:u:${username}`, 8, 15 * 60_000); // frena fuerza bruta sobre un usuario
-          rateLimit(`login:ip:${ip}`, 30, 15 * 60_000);
+          await rateLimit(`login:u:${username}`, 8, 15 * 60_000); // frena fuerza bruta sobre un usuario
+          await rateLimit(`login:ip:${ip}`, 30, 15 * 60_000);
         } catch {
           return null;
         }
         const meta = { ip, userAgent: request.headers.get("user-agent") };
-        const u = await prisma.user.findUnique({ where: { username }, select: { id: true, email: true, name: true, image: true, passwordHash: true, active: true } });
+        const u = await prisma.user.findUnique({ where: { username }, select: { id: true, email: true, name: true, image: true, passwordHash: true, active: true, sessionVersion: true } });
         const ok = await verifyPassword(password, u?.passwordHash);
         if (!u || !ok) {
           await logActivity({ kind: "LOGIN", ok: false, userId: u?.id, username, summary: "Intento de ingreso rechazado", detail: u ? "Contraseña incorrecta" : "Usuario inexistente" }, meta);
@@ -37,7 +38,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           return null;
         }
         await logActivity({ kind: "LOGIN", userId: u.id, username, summary: "Ingresó a la plataforma" }, meta);
-        return { id: u.id, email: u.email, name: u.name, image: u.image };
+        return { id: u.id, email: u.email, name: u.name, image: u.image, sv: u.sessionVersion };
       },
     }),
   ],
@@ -63,21 +64,24 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     async jwt({ token, user, account }) {
       if (account?.provider === "credentials" && user?.id) {
         token.uid = user.id; // el usuario ya existe: lo creó un ADMIN
+        token.sv = (user as { sv?: number }).sv ?? 0;
       } else if (user?.email) {
         const email = user.email.toLowerCase();
         const u = await prisma.user.upsert({
           where: { email },
           update: { name: user.name, image: user.image },
           create: { email, name: user.name, image: user.image },
-          select: { id: true },
+          select: { id: true, sessionVersion: true },
         });
         token.uid = u.id;
+        token.sv = u.sessionVersion;
         if (account) await logActivity({ kind: "LOGIN", userId: u.id, username: email, summary: "Ingresó a la plataforma" });
       }
       return token;
     },
     session({ session, token }) {
       if (typeof token.uid === "string") session.user.id = token.uid;
+      session.user.sv = typeof token.sv === "number" ? token.sv : 0;
       return session;
     },
   },

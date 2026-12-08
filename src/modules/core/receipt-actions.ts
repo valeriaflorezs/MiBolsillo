@@ -33,7 +33,7 @@ export async function createReceiptUploadAction(raw: unknown) {
     const input = UploadInput.parse(raw);
     if (!receiptCapabilities().upload) return { ok: false as const, error: "El almacenamiento de comprobantes aún no está configurado." };
     const { userId } = await requireWorkspace(input.workspaceId, "transaction:create");
-    rateLimit(`upload:${userId}`, 30, 60_000);
+    await rateLimit(`upload:${userId}`, 30, 60_000);
     await purgeOrphans(userId);
     const { key, url } = await createReceiptUpload(input.workspaceId, input.mimeType, input.sizeBytes);
     const att = await prisma.attachment.create({
@@ -51,7 +51,7 @@ export async function processReceiptAction(raw: unknown) {
   try {
     const { workspaceId, attachmentId } = z.object({ workspaceId: z.string().cuid(), attachmentId: z.string().cuid() }).parse(raw);
     const { userId } = await requireWorkspace(workspaceId, "transaction:create");
-    rateLimit(`ocr:${userId}`, 15, 60_000);
+    await rateLimit(`ocr:${userId}`, 15, 60_000);
     const att = await prisma.attachment.findFirst({ where: { id: attachmentId, workspaceId, uploadedById: userId } });
     if (!att) return { ok: false as const, error: "Comprobante no encontrado." };
     if (!receiptCapabilities().ocr) return { ok: false as const, error: "El comprobante quedó guardado. La lectura automática aún no está activada: completa los datos a mano." };

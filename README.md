@@ -33,6 +33,7 @@ Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CS
 | Documento | Contenido |
 |---|---|
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura, estructura de carpetas, despliegue y plan |
+| [`docs/ARQUITECTURA-RAILWAY.md`](docs/ARQUITECTURA-RAILWAY.md) | Servicios en Railway (Postgres y Redis privados, bucket, respaldo diario) |
 | [`docs/manual-usuario.md`](docs/manual-usuario.md) | Manual de usuario |
 | [`docs/manual-sistema.md`](docs/manual-sistema.md) | Manual de sistema (instalación, variables, rutas, operación) |
 | [`docs/seguridad-gate.md`](docs/seguridad-gate.md) | Controles de seguridad y revisión previa a publicar |

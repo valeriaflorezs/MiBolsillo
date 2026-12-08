@@ -20,7 +20,7 @@ export async function createPlatformUserAction(_: ActionState, fd: FormData): Pr
       username: z.string().trim().toLowerCase().regex(USERNAME_RE, "Usuario de 4 a 30 caracteres: letras minúsculas, números, punto, guion o guion bajo."),
       name: z.string().trim().min(2, "Pon el nombre de la persona").max(60),
       workspaceId: id,
-      password: z.string().min(8, "La clave debe tener al menos 8 caracteres").max(100),
+      password: z.string().min(10, "La clave debe tener al menos 10 caracteres").max(100),
     }).parse(Object.fromEntries(fd));
     await requirePlatformAdmin();
     if (!(await prisma.workspace.count({ where: { id: i.workspaceId } }))) throw userError("Esa empresa no existe.");
@@ -37,12 +37,12 @@ export async function createPlatformUserAction(_: ActionState, fd: FormData): Pr
 /** Cambia la clave de una cuenta con usuario: la que se escriba (mínimo 8 caracteres) o, si se deja vacía, una generada. */
 export async function resetPlatformPasswordAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
-    const i = z.object({ userId: id, password: opt(z.string().min(8, "La clave debe tener al menos 8 caracteres").max(100)) }).parse(Object.fromEntries(fd));
+    const i = z.object({ userId: id, password: opt(z.string().min(10, "La clave debe tener al menos 10 caracteres").max(100)) }).parse(Object.fromEntries(fd));
     await requirePlatformAdmin();
     const u = await prisma.user.findUnique({ where: { id: i.userId }, select: { id: true, username: true } });
     if (!u?.username) throw userError("Solo las cuentas con usuario y clave tienen contraseña propia.");
     const password = i.password ?? generatePassword();
-    await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await hashPassword(password) } });
+    await prisma.user.update({ where: { id: u.id }, data: { passwordHash: await hashPassword(password), sessionVersion: { increment: 1 } } }); // cierra las sesiones abiertas con la clave anterior
     noteAction({ summary: `Cambió la clave de ${u.username}` });
     return { message: "Clave cambiada", secret: { title: `Nueva clave de ${u.username}`, note: "Cópiala ahora: no se vuelve a mostrar.", items: [{ label: "Usuario", value: u.username }, { label: "Clave", value: password }] } };
   });

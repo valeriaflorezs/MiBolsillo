@@ -42,7 +42,7 @@ export async function createTransactionAction(_: ActionState, fd: FormData): Pro
     }).parse(Object.fromEntries(fd));
     const { userId, role } = await requireWorkspace(i.workspaceId, "transaction:create");
     if (i.type !== "EXPENSE" && role !== "ADMIN") throw new Error("FORBIDDEN");
-    rateLimit(`tx:${userId}`, 60, 60_000);
+    await rateLimit(`tx:${userId}`, 60, 60_000);
 
     // Todo ID relacionado debe pertenecer al mismo workspace (anti-IDOR).
     const w = i.workspaceId;

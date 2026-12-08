@@ -6,7 +6,7 @@ Carga en lote: el `.xlsx` se lee en el navegador (el servidor nunca procesa arch
 
 Cuentas y deudas (cuentas, tarjetas, créditos): lectura con `finance:read`, escritura solo ADMIN (`dashboard:full`); todo `loanId`/`paymentId`/`allocationId`/`cardId`/`fromAccountId` se verifica contra el workspace del usuario; pagar una tarjeta solo acepta cuentas propias que no sean tarjeta.
 
-Login: Google para dueños/operadores; usuario y contraseña únicamente para cuentas de solo lectura (rol VIEWER) creadas por un ADMIN. Limitación: restablecer la contraseña no cierra las sesiones ya abiertas (JWT, 14 días); quitar al miembro sí corta el acceso al instante.
+Login: Google para dueños/operadores; usuario y contraseña únicamente para cuentas de solo lectura (rol VIEWER) creadas por un ADMIN. Restablecer la contraseña incrementa `User.sessionVersion` y cierra al instante las sesiones abiertas con la clave anterior; quitar al miembro también corta el acceso.
 
 | # | Punto | Estado | Evidencia o razón |
 |---|---|---|---|
@@ -20,7 +20,7 @@ Login: Google para dueños/operadores; usuario y contraseña únicamente para cu
 | 8 | Mass assignment | Cumple | zod con campos explícitos; `role`, `workspaceId`, `createdById` salen de la sesión/URL validada, nunca del formulario |
 | 9 | Cookies de sesión | Pendiente de verificar en producción | Auth.js: HttpOnly, SameSite=Lax, Secure bajo HTTPS. Verificar con `curl -I` tras el deploy |
 | 10 | Hash de contraseñas | Cumple | Solo cuentas de solo lectura (usuario/contraseña): scrypt con sal por usuario (`src/lib/auth/credentials.ts`), contraseña generada por el servidor (14 caracteres) y mostrada una vez; comparación a tiempo constante, también con usuario inexistente |
-| 11 | Límite de intentos de login | Cumple | Login con contraseña: 8 intentos/15 min por usuario y 30 por IP (en memoria, una réplica). Google delegado. `rateLimit` en subidas, OCR, transacciones, invitaciones y creación de negocios |
+| 11 | Límite de intentos de login | Cumple | Login con contraseña: 8 intentos/15 min por usuario y 30 por IP (IP de `X-Real-IP` de Railway; Redis con `REDIS_URL`, memoria si no). Google delegado. `rateLimit` en subidas, OCR, transacciones, invitaciones y creación de negocios |
 | 12 | Anti-bots | No aplica | Sin formularios públicos; registro solo vía Google |
 | 13 | Monitoreo de consultas | Parcial | Prisma parametriza (sin SQL concatenado); logs `warn/error`. Falta alerta de consultas lentas |
 | 14 | Validación de entradas | Cumple | zod en todas las acciones; fechas/montos/enum acotados |
@@ -33,7 +33,7 @@ Login: Google para dueños/operadores; usuario y contraseña únicamente para cu
 
 ## Riesgos asumidos / pendientes
 - Punto 4 (RLS) y alertas de consultas lentas (13).
-- `rateLimit` en memoria: válido con una sola réplica.
+- `rateLimit` en memoria si no hay `REDIS_URL`: agregar Redis antes de escalar a varias réplicas.
 - Las facturas se envían a Anthropic para OCR: declarado en la política de privacidad.
 - Puntos "No aplica" para revisar si cambia el login: 3, 10, 11, 12.
 

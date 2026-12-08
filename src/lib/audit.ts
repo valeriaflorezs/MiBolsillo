@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { headers } from "next/headers";
 import type { ActivityKind } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
+import { ipFromHeaders } from "@/lib/security/client-ip";
 
 /** Contexto de la acción en curso: lo llena `requireWorkspace`/`requirePlatformAdmin` y lo lee `run` para registrar el cambio. */
 export type ActionCtx = { userId?: string; workspaceId?: string; permission?: string; summary?: string };
@@ -36,7 +37,7 @@ type Entry = { kind: ActivityKind; summary: string; ok?: boolean; userId?: strin
 async function requestMeta() {
   try {
     const h = await headers();
-    return { ip: h.get("x-forwarded-for")?.split(",")[0].trim() ?? h.get("x-real-ip") ?? null, userAgent: h.get("user-agent")?.slice(0, 300) ?? null };
+    return { ip: ipFromHeaders(h), userAgent: h.get("user-agent")?.slice(0, 300) ?? null };
   } catch {
     return { ip: null, userAgent: null };
   }

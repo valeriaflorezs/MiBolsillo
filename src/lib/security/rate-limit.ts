@@ -1,13 +1,8 @@
-// Limitador en memoria (ventana fija). Válido mientras el servicio web tenga UNA réplica en Railway.
-// Si se escala a varias réplicas, reemplazar el Map por Redis (Railway plugin / Upstash).
-const hits = new Map<string, { count: number; resetAt: number }>();
+// Límite de intentos por ventana fija. Con REDIS_URL se comparte entre réplicas y no se reinicia en cada
+// despliegue; sin Redis (o si no responde) se cuenta en memoria, válido con una sola réplica. Ver rate-limit-store.ts.
+import { hit } from "./rate-limit-store";
 
-export function rateLimit(key: string, limit: number, windowMs: number) {
-  const now = Date.now();
-  const h = hits.get(key);
-  if (!h || h.resetAt < now) {
-    hits.set(key, { count: 1, resetAt: now + windowMs });
-    return;
-  }
-  if (++h.count > limit) throw new Error("RATE_LIMITED");
+/** Registra un intento; lanza "RATE_LIMITED" si se superó el máximo dentro de la ventana. */
+export async function rateLimit(key: string, limit: number, windowMs: number): Promise<void> {
+  if (await hit(key, limit, windowMs)) throw new Error("RATE_LIMITED");
 }
