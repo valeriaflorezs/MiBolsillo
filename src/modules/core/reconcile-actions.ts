@@ -21,7 +21,7 @@ export async function reconcileAccountAction(_: ActionState, fd: FormData): Prom
   return run(async () => {
     const i = z.object({ workspaceId: id, accountId: id, realBalance: opt(signedMoney), realDebt: opt(money) }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(i.workspaceId, "dashboard:full");
-    rateLimit(`reconcile:${userId}`, 60, 3_600_000);
+    await rateLimit(`reconcile:${userId}`, 60, 3_600_000);
     const target = i.realDebt !== undefined ? -i.realDebt : i.realBalance;
     if (target === undefined) throw userError("Escribe el saldo real de la cuenta.");
     const acc = (await accountBalances(i.workspaceId, true)).find((a) => a.id === i.accountId);

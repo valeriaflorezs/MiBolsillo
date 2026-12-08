@@ -19,7 +19,7 @@ export async function createWorkspaceAction(_: ActionState, fd: FormData): Promi
   return run(async () => {
     const user = await requireUser();
     if (user.email?.endsWith(CRED_DOMAIN)) throw userError("Esta cuenta es de solo lectura y no puede crear negocios.");
-    rateLimit(`ws:${user.id}`, 10, 3_600_000);
+    await rateLimit(`ws:${user.id}`, 10, 3_600_000);
     const input = z
       .object({
         name: z.string().trim().min(2, "Pon un nombre de al menos 2 letras").max(60),
@@ -41,7 +41,7 @@ export async function createInviteAction(_: ActionState, fd: FormData): Promise<
       .parse(Object.fromEntries(fd));
     const { userId, role } = await requireWorkspace(input.workspaceId, "member:invite");
     if (input.role === "ADMIN" && role !== "ADMIN") throw userError("Solo un administrador puede invitar a otro administrador.");
-    rateLimit(`invite:${userId}`, 20, 3_600_000);
+    await rateLimit(`invite:${userId}`, 20, 3_600_000);
     const token = randomBytes(24).toString("base64url");
     const expiresAt = new Date(Date.now() + 7 * 86_400_000);
     await prisma.workspaceInvite.upsert({
@@ -137,7 +137,7 @@ export async function createViewerAction(_: ActionState, fd: FormData): Promise<
       })
       .parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(input.workspaceId, "member:invite"); // las cuentas de solo lectura también las puede crear un Operador
-    rateLimit(`viewer:${userId}`, 20, 3_600_000);
+    await rateLimit(`viewer:${userId}`, 20, 3_600_000);
     if (await prisma.user.findUnique({ where: { username: input.username }, select: { id: true } })) throw userError("Ese usuario ya existe. Elige otro.");
     const password = generatePassword();
     await prisma.user.create({
@@ -159,11 +159,11 @@ export async function resetViewerPasswordAction(_: ActionState, fd: FormData): P
   return run(async () => {
     const input = z.object({ workspaceId: id, memberId: id }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(input.workspaceId, "member:manage");
-    rateLimit(`viewer:${userId}`, 20, 3_600_000);
+    await rateLimit(`viewer:${userId}`, 20, 3_600_000);
     const target = await prisma.workspaceMember.findFirst({ where: { id: input.memberId, workspaceId: input.workspaceId, role: "VIEWER" }, include: { user: { select: { id: true, username: true } } } });
     if (!target?.user.username) throw new Error("NOT_FOUND");
     const password = generatePassword();
-    await prisma.user.update({ where: { id: target.user.id }, data: { passwordHash: await hashPassword(password) } });
+    await prisma.user.update({ where: { id: target.user.id }, data: { passwordHash: await hashPassword(password), sessionVersion: { increment: 1 } } }); // cierra las sesiones abiertas con la clave anterior
     return { message: "Contraseña renovada", secret: { title: `Nueva contraseña de ${target.user.username}`, note: "Cópiala ahora: no se vuelve a mostrar.", items: [{ label: "Usuario", value: target.user.username }, { label: "Contraseña", value: password }] } };
   });
 }

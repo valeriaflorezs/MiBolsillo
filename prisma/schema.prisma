@@ -126,6 +126,7 @@ model User {
   image         String?
   passwordHash  String? // scrypt; null en cuentas de Google
   active        Boolean   @default(true) // false = no puede iniciar sesión (lo decide el administrador de la plataforma)
+  sessionVersion Int      @default(0) // se incrementa al renovar la clave: invalida las sesiones JWT ya emitidas
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
 

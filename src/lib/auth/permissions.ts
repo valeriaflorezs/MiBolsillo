@@ -14,9 +14,9 @@ const getMembership = cache(async (workspaceId: string) => {
   if (!userId || !session) return { status: "unauth" as const };
   const m = await prisma.workspaceMember.findUnique({
     where: { workspaceId_userId: { workspaceId, userId } },
-    select: { role: true, user: { select: { active: true } }, workspace: { select: { id: true, name: true, type: true, archived: true } } },
+    select: { role: true, user: { select: { active: true, sessionVersion: true } }, workspace: { select: { id: true, name: true, type: true, archived: true } } },
   });
-  if (m && !m.user.active) return { status: "unauth" as const }; // cuenta desactivada: se trata como sesión vencida
+  if (m && (!m.user.active || m.user.sessionVersion !== session.user.sv)) return { status: "unauth" as const }; // cuenta desactivada o sesión revocada: se trata como sesión vencida
   if (!m && isPlatformAdmin(session.user?.email)) {
     // El superusuario de la plataforma entra a cualquier negocio con permisos de administrador.
     const workspace = await prisma.workspace.findUnique({ where: { id: workspaceId }, select: { id: true, name: true, type: true, archived: true } });
@@ -47,7 +47,7 @@ export async function pageCtx(workspaceId: string, permission?: Permission) {
 export async function requireUser() {
   const s = await auth();
   if (!s?.user?.id) redirect("/login");
-  const u = await prisma.user.findUnique({ where: { id: s.user.id }, select: { active: true } });
-  if (!u?.active) redirect("/login");
+  const u = await prisma.user.findUnique({ where: { id: s.user.id }, select: { active: true, sessionVersion: true } });
+  if (!u?.active || u.sessionVersion !== s.user.sv) redirect("/login");
   return s.user;
 }

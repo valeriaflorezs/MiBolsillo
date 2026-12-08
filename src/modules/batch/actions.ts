@@ -30,7 +30,7 @@ export async function batchAction(raw: unknown): Promise<BatchResult> {
     if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Datos inválidos.");
     const i = parsed.data;
     const { userId } = await requireWorkspace(i.workspaceId, i.kind === "transactions" || i.kind === "allocations" ? "dashboard:full" : "airbnb:manage");
-    rateLimit(`batch:${userId}`, 60, 3_600_000);
+    await rateLimit(`batch:${userId}`, 60, 3_600_000);
 
     // Filas vacías se ignoran, pero se conserva el número de fila original para marcar errores en la tabla.
     const keys = BATCH_SPECS[i.kind].cols.map((c) => c.key);

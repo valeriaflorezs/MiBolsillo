@@ -197,7 +197,7 @@ export async function copyBudgetAction(_: ActionState, fd: FormData): Promise<Ac
 export async function deleteMyAccountAction(_: ActionState, fd: FormData): Promise<ActionState> {
   return run(async () => {
     const user = await requireUser();
-    rateLimit(`delacct:${user.id}`, 3, 3_600_000);
+    await rateLimit(`delacct:${user.id}`, 3, 3_600_000);
     const { confirm } = z.object({ confirm: z.string() }).parse(Object.fromEntries(fd));
     if (confirm.trim().toLowerCase() !== (user.email ?? "").toLowerCase()) throw userError("Escribe tu correo exacto para confirmar.");
 

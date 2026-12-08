@@ -31,7 +31,7 @@ export async function createCardAction(_: ActionState, fd: FormData): Promise<Ac
   return run(async () => {
     const { workspaceId, debt, ...f } = z.object({ workspaceId: id, debt: optMoney, ...cardFields }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(workspaceId, "dashboard:full");
-    rateLimit(`card:${userId}`, 30, 3_600_000);
+    await rateLimit(`card:${userId}`, 30, 3_600_000);
     try {
       await prisma.financialAccount.create({ data: { workspaceId, type: "CREDIT_CARD", emoji: "card", openingBalance: -(debt ?? 0), ...f } });
     } catch { throw nameTaken(); }
@@ -61,7 +61,7 @@ export async function payCardAction(_: ActionState, fd: FormData): Promise<Actio
   return run(async () => {
     const i = z.object({ workspaceId: id, cardId: id, fromAccountId: id, amount: positive, date: dateStr }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(i.workspaceId, "dashboard:full");
-    rateLimit(`cardpay:${userId}`, 60, 3_600_000);
+    await rateLimit(`cardpay:${userId}`, 60, 3_600_000);
     const card = await ownCard(i.workspaceId, i.cardId);
     const from = await prisma.financialAccount.findFirst({ where: { id: i.fromAccountId, workspaceId: i.workspaceId, archived: false, type: { not: "CREDIT_CARD" } }, select: { id: true } });
     if (!from) throw userError("Elige la cuenta desde la que pagas.");
@@ -78,7 +78,7 @@ export async function chargeCardFeesAction(_: ActionState, fd: FormData): Promis
   return run(async () => {
     const i = z.object({ workspaceId: id, cardId: id, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mes inválido"), interest: optMoney }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(i.workspaceId, "dashboard:full");
-    rateLimit(`cardfee:${userId}`, 60, 3_600_000);
+    await rateLimit(`cardfee:${userId}`, 60, 3_600_000);
     const card = await ownCard(i.workspaceId, i.cardId);
     const [y, m] = i.month.split("-").map(Number);
     const date = new Date(Date.UTC(y, m - 1, Math.min(card.cutoffDay ?? 1, new Date(Date.UTC(y, m, 0)).getUTCDate())));

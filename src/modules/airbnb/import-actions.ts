@@ -20,7 +20,7 @@ function summary(r: ImportResult) {
 async function handle(fd: FormData, kind: "capex" | "fixed"): Promise<string> {
   const i = z.object({ workspaceId: id, propertyId: id }).parse({ workspaceId: fd.get("workspaceId"), propertyId: fd.get("propertyId") });
   const { userId } = await requireWorkspace(i.workspaceId, "airbnb:manage");
-  rateLimit(`import:${userId}`, 10, 3_600_000);
+  await rateLimit(`import:${userId}`, 10, 3_600_000);
   if (!(await prisma.property.count({ where: { id: i.propertyId, workspaceId: i.workspaceId } }))) throw new Error("FORBIDDEN");
   const file = fd.get("file");
   if (!(file instanceof File) || file.size === 0) throw userError("Elige un archivo CSV.");

@@ -35,7 +35,7 @@ export async function createLoanAction(_: ActionState, fd: FormData): Promise<Ac
   return run(async () => {
     const i = z.object({ workspaceId: id, ...loanFields }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(i.workspaceId, "dashboard:full");
-    rateLimit(`loan:${userId}`, 30, 3_600_000);
+    await rateLimit(`loan:${userId}`, 30, 3_600_000);
     if ((await prisma.loan.count({ where: { workspaceId: i.workspaceId } })) >= 20) throw userError("Alcanzaste el máximo de créditos.");
     const loan = await prisma.loan.create({ data: i, select: { id: true } });
     redirect(`/w/${i.workspaceId}/accounts?t=creditos&l=${loan.id}`);
@@ -70,7 +70,7 @@ export async function addPaymentAction(_: ActionState, fd: FormData): Promise<Ac
       amount: positive, interestOverride: optMoney, fees: optMoney, note: optText(200),
     }).parse(Object.fromEntries(fd));
     const { userId } = await requireWorkspace(i.workspaceId, "dashboard:full");
-    rateLimit(`loanpay:${userId}`, 120, 3_600_000);
+    await rateLimit(`loanpay:${userId}`, 120, 3_600_000);
     await ownLoan(i.workspaceId, i.loanId);
     const fees = i.kind === "EXTRA" ? undefined : i.fees; // un abono extra a capital no paga seguro ni manejo
     if ((i.interestOverride ?? 0) + (fees ?? 0) > i.amount) throw userError("Intereses más seguro y manejo no pueden superar el pago.");
