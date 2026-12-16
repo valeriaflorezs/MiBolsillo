@@ -7,53 +7,93 @@
 
 # MiBolsillo
 
-**Finanzas personales y control de emprendimientos en una sola aplicación web.**
-Cada persona puede administrar varios *negocios* (por ejemplo “Airbnb Apto 302”, “Finanzas personales” o “Vehículo / Indriver”), cada uno con sus cuentas, categorías, presupuesto y equipo.
+**English** · [Español](README.es.md)
 
-🔗 **Aplicación en producción (Railway):** <https://mibolsillo.up.railway.app>
+**Personal finance and small-business bookkeeping in one multi-tenant web app.**
+Each user can manage several *workspaces* (for example a short-term rental apartment, personal finances or a ride-hailing vehicle), each with its own accounts, categories, budget and team.
 
-## Qué hace
+**Live app (Railway):** <https://mibolsillo.up.railway.app>
 
-- **Multinegocio y roles.** Seguimiento de la deuda bancaria (saldo, plan de pagos, abonos y destino del crédito). Carga en lote tipo hoja de cálculo (pegar desde Excel o subir .xlsx/.csv). Inicio de sesión con Google (y usuario/contraseña para cuentas de solo lectura); *Administrador* (acceso total), *Solo lectura* (ve todo sin poder modificar) y *Operador* (registra gastos, insumos y facturas de aseo, sin ver ingresos, EBITDA ni PyG).
-- **Resumen financiero.** Saldo total, flujo de caja, margen de contribución, EBITDA operativo, ejecución del presupuesto, ingresos vs. gastos, gastos por categoría y filtros por mes y por estado (pagado / por pagar, cobrado / por cobrar).
-- **Movimientos.** Gastos, ingresos y transferencias entre cuentas (Nequi, bancos, efectivo, tarjetas); búsqueda, filtros, paginación, edición, eliminación y exportación a CSV.
-- **Facturas con OCR.** Arrastra una foto o PDF: la app lee monto, fecha y proveedor, sugiere la categoría y guarda el comprobante en un almacenamiento privado (Cloudflare R2).
-- **Módulo Airbnb / alquiler corto.** Propiedades, checklist de inversión **CAPEX** (presupuestado vs. real), gastos fijos recurrentes y **Estado de Resultados (PyG)**. Las reservas se manejan en la app de Airbnb; aquí solo se registran los ingresos cuando se cobran.
-- **Estadísticas** por día, semana, mes y año con comparación contra el periodo anterior, pendientes por pagar y por cobrar, presupuesto por categoría, lista de deseos.
-- **Importación desde CSV/Excel** de ítems CAPEX y gastos fijos.
-- **Privacidad.** Eliminación de negocios y de la cuenta del usuario (incluye los comprobantes almacenados).
-- **Diseño responsivo** con tema claro y oscuro (vidrio translúcido, degradados y secciones en forma de carpeta).
+## Features
 
-## Tecnología
+- **Multi-workspace with role-based access.** Google sign-in (plus username/password for read-only accounts) and three roles enforced on the server: *Admin* (full access), *Viewer* (sees everything, changes nothing) and *Operator* (records expenses and supplies, without access to income, EBITDA or the P&L).
+- **Financial dashboard.** Total balance, cash flow, contribution margin, operating EBITDA, budget execution, income vs. expenses and spending by category, filterable by month and by status (paid / pending, collected / receivable).
+- **Transactions.** Expenses, income and transfers between accounts (digital wallets, banks, cash, credit cards) with search, filters, pagination, editing, deletion and CSV export.
+- **Receipt OCR.** Drop a photo or PDF of an invoice and the app reads the amount, date and vendor, suggests a category and stores the receipt in private object storage (Cloudflare R2). The provider is swappable (Claude or Gemini) and every field stays editable before saving.
+- **Debt tracking.** Bank loans and credit cards with balance, amortization schedule, payments and how the borrowed money was used.
+- **Short-term rental module.** Properties, a **CAPEX** investment checklist (budgeted vs. actual), recurring fixed costs and an **income statement (P&L)**.
+- **Analytics** by day, week, month and year compared with the previous period, payables and receivables, budget by category and a wishlist.
+- **Spreadsheet-style batch entry.** Paste from Excel or upload `.xlsx`/`.csv` files.
+- **Platform admin panel** (`/admin`): user management, activity log with CSV export and AI usage (OCR requests and tokens).
+- **Privacy.** Users can delete a workspace or their whole account, including stored receipts.
+- **Responsive design** with light and dark themes.
 
-Next.js 16 (App Router, Server Actions) · React 19 · TypeScript · Tailwind CSS · Prisma 7 + PostgreSQL · Auth.js v5 (Google) · Cloudflare R2 · OCR con Claude (intercambiable) · despliegue con Docker en Railway.
+## Tech stack
 
-## Documentación
-
-| Documento | Contenido |
+| Layer | Technology |
 |---|---|
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Arquitectura, estructura de carpetas, despliegue y plan |
-| [`docs/manual-usuario.md`](docs/manual-usuario.md) | Manual de usuario |
-| [`docs/manual-sistema.md`](docs/manual-sistema.md) | Manual de sistema (instalación, variables, rutas, operación) |
-| [`docs/seguridad-gate.md`](docs/seguridad-gate.md) | Controles de seguridad y revisión previa a publicar |
-| [`docs/DESIGN.md`](docs/DESIGN.md) | Dirección de diseño y tokens |
+| Frontend and server | Next.js 16 (App Router, Server Actions), React 19, TypeScript, Tailwind CSS |
+| Data | PostgreSQL, Prisma 7 (versioned migrations) |
+| Auth | Auth.js v5 (Google OAuth + credentials), JWT sessions |
+| Files | Cloudflare R2 with presigned URLs |
+| AI | Vision OCR behind an `OcrProvider` interface (Claude or Gemini), output validated with zod |
+| Quality | Vitest (unit and integration tests), ESLint, `tsc`, `npm audit` |
+| Delivery | Docker (standalone Next.js build), GitHub Actions CI, Railway |
 
-## Desarrollo local
+## Architecture
+
+```mermaid
+flowchart LR
+    U["Browser"] -- "HTTPS" --> APP
+    subgraph Railway
+        APP["Next.js 16 app<br/>Server Components + Server Actions"] -- "Prisma" --> DB[("PostgreSQL")]
+    end
+    U -- "presigned PUT" --> R2[("Cloudflare R2<br/>private bucket")]
+    APP -- "reads receipt" --> R2
+    APP -- "OCR request" --> AI["OCR provider<br/>(Claude / Gemini)"]
+```
+
+Key design decisions (details in [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), in Spanish):
+
+- **Multi-tenancy:** one database with a `workspaceId` on every business table; every query goes through a server-side workspace guard (`requireWorkspace()`).
+- **Layering:** `app/` only composes UI and calls `modules/*`; `modules/*` is the only layer that talks to Prisma; `lib/` holds pure, framework-free logic such as the P&L builder, loan and card calculations.
+- **RBAC on the server:** the UI hides what a role cannot do, but permissions are checked in Server Actions and queries.
+- **Money:** `Decimal(14,2)` amounts, always positive, with the sign given by the transaction type. Accrual date and cash date are stored separately to support paid vs. pending views.
+- **Uploads bypass the app server:** the browser uploads receipts straight to R2 with a presigned URL; reads use short-lived signed URLs after an ownership check.
+
+## Quality and delivery
+
+- **22 test files** (Vitest) covering finance calculations, RBAC, credentials, CSV parsing, batch import and workspace isolation, including integration tests against a real PostgreSQL database.
+- **CI on every pull request** (GitHub Actions): Prisma schema validation, migrations applied to a fresh Postgres, `npm audit`, lint, type check, tests and production build.
+- **Deployment:** Railway builds the `Dockerfile` on each push, waits for CI, runs `prisma migrate deploy` on startup and exposes `/api/health`.
+- A pre-release security review is documented in [`docs/seguridad-gate.md`](docs/seguridad-gate.md).
+
+## Getting started
 
 ```bash
-cp .env.example .env          # completa DATABASE_URL, AUTH_SECRET, credenciales de Google…
+cp .env.example .env          # fill in DATABASE_URL, AUTH_SECRET, Google credentials…
 npm install
-npx prisma migrate dev        # crea las tablas
-npx tsx scripts/demo-seed.ts  # (opcional) datos de ejemplo
+npx prisma migrate dev        # create the tables
+npx tsx scripts/demo-seed.ts  # (optional) sample data
 npm run dev                   # http://localhost:3000
 ```
 
-Calidad: `npm run lint && npm run typecheck && npm test` (las pruebas de integración usan `DATABASE_URL`).
+Quality checks: `npm run lint && npm run typecheck && npm test` (integration tests use `DATABASE_URL`).
 
-## Despliegue
+Receipt storage and OCR are optional; see [`docs/comprobantes-ocr.md`](docs/comprobantes-ocr.md). Never commit secrets: environment variables are listed in [`.env.example`](.env.example).
 
-Railway construye la imagen del `Dockerfile` en cada push; al arrancar aplica las migraciones (`prisma migrate deploy`) y expone `/api/health`. Variables necesarias: ver [`.env.example`](.env.example) y el manual de sistema. No subas secretos al repositorio.
+## Documentation
 
-## Panel de administración de la plataforma
+| Document | Content |
+|---|---|
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture, folder structure, deployment and roadmap |
+| [`docs/manual-usuario.md`](docs/manual-usuario.md) | User guide (with screenshots) |
+| [`docs/manual-sistema.md`](docs/manual-sistema.md) | System manual: setup, variables, routes, operations |
+| [`docs/seguridad-gate.md`](docs/seguridad-gate.md) | Security controls and pre-release review |
+| [`docs/DESIGN.md`](docs/DESIGN.md) | Design direction and tokens |
 
-`/admin` (enlace «Administración» en el menú de la cuenta) tiene tres pestañas: **Empresas y usuarios** (crear usuarios de solo lectura con clave, nueva clave, activar/desactivar), **Actividad** (ingresos, consultas, cambios, fallos, con filtros y CSV) y **Consumo de IA** (solicitudes y tokens del OCR de comprobantes). Solo entra el superusuario (por omisión `vflorez.contacto@gmail.com`; se cambia con `SUPERUSER_EMAIL`), que además puede abrir cualquier empresa como administrador. La actividad y el consumo se registran desde que se despliega esta versión.
+Documentation is written in Spanish.
+
+## Author
+
+**Valeria Florez Sarmiento** · [GitHub](https://github.com/valeriaflorezs)
